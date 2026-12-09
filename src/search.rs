@@ -230,6 +230,7 @@ pub fn run_search(query: &SearchQuery, cancel: &Cancellation) -> SearchResult {
 
     let mut builder = WalkBuilder::new(&query.root);
     builder
+        .follow_links(true)
         .standard_filters(!query.include_ignored)
         .require_git(false)
         .hidden(!query.show_hidden)
@@ -656,5 +657,31 @@ mod tests {
         let ignored_res = run_search(&ignored_q, &Cancellation::never());
         let ignored_rels: Vec<_> = ignored_res.items.iter().map(|i| i.rel_path.as_str()).collect();
         assert_eq!(ignored_rels, vec!["ignored.txt", "visible.txt"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn follows_symlinked_files_and_skips_dangling_symlinks() {
+        let dir = TempDir::new().unwrap();
+        let target_dir = TempDir::new().unwrap();
+        let real_just = target_dir.path().join("justfile");
+        fs::write(&real_just, "test:\n\tctest --output-on-failure\n").unwrap();
+
+        std::os::unix::fs::symlink(&real_just, dir.path().join("justfile")).unwrap();
+        std::os::unix::fs::symlink(
+            target_dir.path().join("missing"),
+            dir.path().join("broken_just"),
+        )
+        .unwrap();
+
+        let mut q = base_query(dir.path());
+        q.file_include = "just".into();
+        q.content_include = "ctest".into();
+
+        let res = run_search(&q, &Cancellation::never());
+        assert!(res.error.is_none());
+        assert_eq!(res.items.len(), 1);
+        assert_eq!(res.items[0].rel_path, "justfile");
+        assert_eq!(res.items[0].line, Some(2));
     }
 }

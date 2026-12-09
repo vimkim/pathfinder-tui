@@ -15,7 +15,6 @@ use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 pub fn render(frame: &mut Frame, app: &mut App, preview_cache: &mut PreviewCache) {
     let area = frame.area();
-    let labels = app.labels();
     let input_height = if app.options_open { 7 } else { 4 };
 
     let outer = Layout::default()
@@ -49,8 +48,6 @@ pub fn render(frame: &mut Frame, app: &mut App, preview_cache: &mut PreviewCache
 
     if let Some(pos) = cursor {
         frame.set_cursor_position(pos);
-    } else {
-        let _ = labels;
     }
 }
 
@@ -343,7 +340,6 @@ fn slice_visible_input(input: &Input, max_cols: usize) -> (String, usize) {
         return (String::new(), 0);
     }
     let prefix_w = cursor_prefix_width(input);
-    let _ = input.visual_cursor();
     let scroll_target = prefix_w.saturating_sub(max_cols.saturating_sub(1));
 
     let mut skipped = 0usize;
