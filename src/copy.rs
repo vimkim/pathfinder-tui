@@ -81,6 +81,19 @@ pub fn write_osc52(writer: &mut impl Write, payload: &str) -> io::Result<()> {
     writer.flush()
 }
 
+pub fn summarize_payload(payload: &str) -> String {
+    let mut lines = payload.lines();
+    let Some(first) = lines.next() else {
+        return String::new();
+    };
+    let extra = lines.count();
+    if extra > 0 {
+        format!("{first} (+{extra})")
+    } else {
+        first.to_owned()
+    }
+}
+
 fn base_path(item: &MatchItem, style: PathStyle) -> String {
     match style {
         PathStyle::Relative => {
@@ -196,5 +209,15 @@ mod tests {
         write_osc52(&mut buf, "한글/경로.rs:3").unwrap();
         let expected_b64 = base64::engine::general_purpose::STANDARD.encode("한글/경로.rs:3");
         assert_eq!(buf, format!("\x1b]52;c;{expected_b64}\x07").as_bytes());
+    }
+
+    #[test]
+    fn summarize_payload_handles_empty_single_and_multi_line() {
+        assert_eq!(summarize_payload(""), "");
+        assert_eq!(summarize_payload("justfile:2"), "justfile:2");
+        assert_eq!(
+            summarize_payload("src/a.rs:1\nsrc/b.rs:5\ntests/c.rs:9"),
+            "src/a.rs:1 (+2)"
+        );
     }
 }

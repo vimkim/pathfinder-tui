@@ -22,8 +22,20 @@ pub enum Command {
     None,
     TriggerSearch,
     OpenYazi,
-    CopyAndExit(CopyKind),
+    Copy(CopyKind),
     Exit,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StatusKind {
+    Copied,
+    Notice,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StatusMessage {
+    pub kind: StatusKind,
+    pub text: String,
 }
 
 pub struct App {
@@ -50,7 +62,7 @@ pub struct App {
     pub searching: bool,
     pub truncated: bool,
     pub search_error: Option<String>,
-    pub status_message: Option<String>,
+    pub status_message: Option<StatusMessage>,
     pub elapsed_ms: u128,
 }
 
@@ -134,6 +146,20 @@ impl App {
         self.status_message = None;
     }
 
+    pub fn set_copied_status(&mut self, summary: String) {
+        self.status_message = Some(StatusMessage {
+            kind: StatusKind::Copied,
+            text: summary,
+        });
+    }
+
+    pub fn set_notice(&mut self, text: String) {
+        self.status_message = Some(StatusMessage {
+            kind: StatusKind::Notice,
+            text,
+        });
+    }
+
     pub fn selected_item(&self) -> Option<&MatchItem> {
         self.results.get(self.selected_idx)
     }
@@ -193,7 +219,7 @@ impl App {
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         let shift = key.modifiers.contains(KeyModifiers::SHIFT);
 
-        if matches!(key.code, KeyCode::Char('c' | 'C')) && ctrl {
+        if matches!(key.code, KeyCode::Char('c' | 'C' | 'q' | 'Q')) && ctrl {
             return Command::Exit;
         }
 
@@ -211,12 +237,12 @@ impl App {
         }
 
         match key.code {
-            KeyCode::Esc => return Command::Exit,
+            KeyCode::Esc => return Command::None,
             KeyCode::F(1) => {
                 self.help_open = true;
                 return Command::None;
             }
-            KeyCode::Enter => return Command::CopyAndExit(CopyKind::Auto),
+            KeyCode::Enter => return Command::Copy(CopyKind::Auto),
             KeyCode::Tab => {
                 self.cycle_focus(!shift);
                 return Command::None;
@@ -257,10 +283,10 @@ impl App {
                 return Command::None;
             }
             KeyCode::Char('f' | 'F') if ctrl => {
-                return Command::CopyAndExit(CopyKind::FilePath);
+                return Command::Copy(CopyKind::FilePath);
             }
             KeyCode::Char('d' | 'D') if ctrl => {
-                return Command::CopyAndExit(CopyKind::DirPath);
+                return Command::Copy(CopyKind::DirPath);
             }
             KeyCode::Char('o' | 'O') if ctrl => {
                 self.options_open = !self.options_open;
@@ -543,15 +569,15 @@ mod tests {
 
         assert_eq!(
             app.handle_key(key(KeyCode::Enter, KeyModifiers::NONE)),
-            Command::CopyAndExit(CopyKind::Auto)
+            Command::Copy(CopyKind::Auto)
         );
         assert_eq!(
             app.handle_key(key(KeyCode::Char('f'), KeyModifiers::CONTROL)),
-            Command::CopyAndExit(CopyKind::FilePath)
+            Command::Copy(CopyKind::FilePath)
         );
         assert_eq!(
             app.handle_key(key(KeyCode::Char('d'), KeyModifiers::CONTROL)),
-            Command::CopyAndExit(CopyKind::DirPath)
+            Command::Copy(CopyKind::DirPath)
         );
         assert_eq!(
             app.handle_key(key(KeyCode::Char('g'), KeyModifiers::CONTROL)),
@@ -593,6 +619,18 @@ mod tests {
 
         assert_eq!(
             app.handle_key(key(KeyCode::Esc, KeyModifiers::NONE)),
+            Command::None
+        );
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('c'), KeyModifiers::CONTROL)),
+            Command::Exit
+        );
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('q'), KeyModifiers::CONTROL)),
+            Command::Exit
+        );
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('Q'), KeyModifiers::CONTROL)),
             Command::Exit
         );
     }
@@ -658,8 +696,54 @@ mod tests {
             app.handle_key(key(KeyCode::Char('c'), KeyModifiers::CONTROL)),
             Command::Exit
         );
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('q'), KeyModifiers::CONTROL)),
+            Command::Exit
+        );
+
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('q'), KeyModifiers::NONE)),
+            Command::None
+        );
+        assert!(!app.help_open);
 
         app.handle_key(key(KeyCode::F(1), KeyModifiers::NONE));
+        assert!(app.help_open);
+        app.handle_key(key(KeyCode::F(1), KeyModifiers::NONE));
         assert!(!app.help_open);
+    }
+
+    #[test]
+    fn status_message_clears_on_next_key_including_esc_without_exiting() {
+        let dir = TempDir::new().unwrap();
+        let mut app = App::new(dir.path().to_path_buf(), Locale::En, PathStyle::Relative);
+
+        app.set_copied_status("justfile:2".to_owned());
+        assert_eq!(
+            app.status_message,
+            Some(StatusMessage {
+                kind: StatusKind::Copied,
+                text: "justfile:2".to_owned(),
+            })
+        );
+
+        // Alt keys are ignored and leave the toast visible.
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('h'), KeyModifiers::ALT)),
+            Command::None
+        );
+        assert!(app.status_message.is_some());
+
+        // Esc dismisses the status message without exiting.
+        assert_eq!(
+            app.handle_key(key(KeyCode::Esc, KeyModifiers::NONE)),
+            Command::None
+        );
+        assert!(app.status_message.is_none());
+
+        app.set_notice("Nothing to copy".to_owned());
+        assert!(app.status_message.is_some());
+        app.handle_key(key(KeyCode::Down, KeyModifiers::NONE));
+        assert!(app.status_message.is_none());
     }
 }

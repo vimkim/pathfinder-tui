@@ -1,6 +1,6 @@
 use crate::{
-    app::{App, Focus},
-    copy::{CopyKind, MatchItem, PathStyle},
+    app::{App, Focus, StatusKind},
+    copy::{self, CopyKind, MatchItem, PathStyle},
     preview::PreviewCache,
 };
 use ratatui::{
@@ -579,26 +579,39 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
     let mut line1_spans = Vec::new();
 
     if let Some(status) = &app.status_message {
-        line1_spans.push(Span::styled(
-            format!(" {status}"),
-            Style::default()
-                .fg(Color::Yellow)
-                .add_modifier(Modifier::BOLD),
-        ));
+        match status.kind {
+            StatusKind::Copied => {
+                line1_spans.push(Span::raw(" "));
+                line1_spans.push(Span::styled(
+                    format!(" ✓ {} ", labels.copied_to_clipboard),
+                    Style::default()
+                        .fg(Color::Black)
+                        .bg(Color::Green)
+                        .add_modifier(Modifier::BOLD),
+                ));
+                line1_spans.push(Span::styled(
+                    format!(" {}", status.text),
+                    Style::default()
+                        .fg(Color::Green)
+                        .add_modifier(Modifier::BOLD),
+                ));
+            }
+            StatusKind::Notice => {
+                line1_spans.push(Span::styled(
+                    format!(" {}", status.text),
+                    Style::default()
+                        .fg(Color::Yellow)
+                        .add_modifier(Modifier::BOLD),
+                ));
+            }
+        }
     } else if payload.is_empty() {
         line1_spans.push(Span::styled(
             format!(" {}: -", labels.will_copy),
             Style::default().fg(Color::DarkGray),
         ));
     } else {
-        let mut lines = payload.lines();
-        let first = lines.next().unwrap_or("");
-        let extra = lines.count();
-        let summary = if extra > 0 {
-            format!("{first} (+{extra})")
-        } else {
-            first.to_owned()
-        };
+        let summary = copy::summarize_payload(&payload);
         line1_spans.push(Span::styled(
             format!(" {} (Enter): ", labels.will_copy),
             Style::default()
@@ -788,6 +801,7 @@ mod tests {
         assert!(ko_help.contains("Ctrl-V"));
         assert!(ko_help.contains("Ctrl-X"));
         assert!(ko_help.contains("Ctrl-L"));
+        assert!(ko_help.contains("Ctrl-C / Ctrl-Q"));
         assert!(ko_help.contains("F1 또는 Esc로 닫기"));
 
         app.locale = Locale::En;
@@ -799,5 +813,40 @@ mod tests {
         let en_help = buffer_text(&narrow_term);
         assert!(en_help.contains("Keyboard shortcuts"));
         assert!(en_help.contains("Ctrl-V"));
+    }
+
+    #[test]
+    fn renders_copied_to_clipboard_status_and_ctrl_c_q_legend() {
+        let dir = TempDir::new().unwrap();
+        let mut cache = PreviewCache::with_no_color(true);
+        let mut app = App::new(dir.path().to_path_buf(), Locale::Ko, PathStyle::Relative);
+        app.set_copied_status("justfile:2".to_owned());
+
+        let backend = TestBackend::new(120, 28);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| render(frame, &mut app, &mut cache))
+            .unwrap();
+        let ko_rendered = buffer_text(&terminal);
+        assert!(ko_rendered.contains("클립보드에 복사됨"));
+        assert!(ko_rendered.contains("justfile:2"));
+        assert!(ko_rendered.contains("Ctrl-C/Q 종료"));
+
+        app.locale = Locale::En;
+        terminal
+            .draw(|frame| render(frame, &mut app, &mut cache))
+            .unwrap();
+        let en_rendered = buffer_text(&terminal);
+        assert!(en_rendered.contains("Copied to clipboard"));
+        assert!(en_rendered.contains("justfile:2"));
+        assert!(en_rendered.contains("Ctrl-C/Q quit"));
+
+        app.set_notice("Nothing to copy".to_owned());
+        terminal
+            .draw(|frame| render(frame, &mut app, &mut cache))
+            .unwrap();
+        let notice_rendered = buffer_text(&terminal);
+        assert!(notice_rendered.contains("Nothing to copy"));
+        assert!(!notice_rendered.contains("Copied to clipboard"));
     }
 }

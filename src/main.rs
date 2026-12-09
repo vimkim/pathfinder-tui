@@ -1,7 +1,7 @@
 use crossterm::event::{self, Event, KeyEventKind};
 use pathfinder_tui::{
     app::{App, Command, expand_tilde},
-    copy::{CopyKind, PathStyle},
+    copy::{self, PathStyle},
     i18n::Locale,
     preview::PreviewCache,
     search::{SearchQuery, SearchResult, run_search},
@@ -108,8 +108,8 @@ Options:\n  \
   --lang <ko|en>   Set UI language (default: auto from LC_ALL/LC_MESSAGES/LANG)\n  \
   --rel            Copy relative paths (default)\n  \
   --abs            Copy absolute paths\n  \
-  --print          Print copied reference(s) to stdout on exit\n  \
-  --quiet          Suppress stderr copy confirmation\n  \
+  --print          Print last copied reference(s) to stdout on exit\n  \
+  --quiet          Suppress stderr copy confirmation on exit\n  \
   -V, --version    Print version\n  \
   -h, --help       Print help\n\n\
 Keybindings:\n  \
@@ -117,8 +117,8 @@ Keybindings:\n  \
   Up/Down Ctrl-N/P Move selection\n  \
   Space / Ctrl-T   Toggle multi-select mark\n  \
   PageUp/PageDown  Scroll preview\n  \
-  Enter            Copy best reference (path:line or path) via OSC 52 and exit\n  \
-  Ctrl-F / Ctrl-D  Copy file path / directory path via OSC 52 and exit\n  \
+  Enter            Copy best reference (path:line or path) via OSC 52\n  \
+  Ctrl-F / Ctrl-D  Copy file path / directory path via OSC 52\n  \
   Ctrl-O           Toggle excludes, folder, and option drawer\n  \
   Ctrl-E           Toggle Regex mode\n  \
   Ctrl-R           Toggle Relative / Absolute paths\n  \
@@ -126,7 +126,7 @@ Keybindings:\n  \
   Ctrl-V / Ctrl-X  Toggle hidden / gitignored files\n  \
   Ctrl-L           Toggle Korean / English UI\n  \
   F1 / ?           Toggle keyboard help (? in results)\n  \
-  Esc / Ctrl-C     Quit without copying",
+  Ctrl-C / Ctrl-Q  Quit",
         pathfinder_tui::version_line()
     );
 }
@@ -184,7 +184,9 @@ fn run() -> io::Result<()> {
     worker.submit(search_id, app.search_query());
     let mut pending_search_at: Option<Instant> = None;
 
-    let copy_exit: Option<(CopyKind, String)> = loop {
+    let mut last_copied: Option<String> = None;
+
+    loop {
         while let Ok((id, result)) = rx.try_recv() {
             if id == search_id {
                 app.apply_search_result(result);
@@ -240,18 +242,23 @@ fn run() -> io::Result<()> {
                                 } else {
                                     format!("{}: {err}", app.labels().yazi_failed)
                                 };
-                                app.status_message = Some(msg);
+                                app.set_notice(msg);
                             }
                         },
-                        Command::CopyAndExit(kind) => {
+                        Command::Copy(kind) => {
                             let payload = app.copy_payload(kind);
-                            if !payload.is_empty() {
+                            if payload.is_empty() {
+                                let msg = app.labels().nothing_to_copy.to_owned();
+                                app.set_notice(msg);
+                            } else {
                                 terminal.write_osc52(&payload)?;
+                                let summary = copy::summarize_payload(&payload);
+                                app.set_copied_status(summary);
+                                last_copied = Some(payload);
                             }
-                            break Some((kind, payload));
                         }
                         Command::Exit => {
-                            break None;
+                            break;
                         }
                     }
                 }
@@ -261,24 +268,20 @@ fn run() -> io::Result<()> {
                 _ => {}
             }
         }
-    };
+    }
 
     drop(terminal);
 
-    if let Some((_kind, payload)) = copy_exit
-        && !payload.is_empty()
-    {
+    if let Some(payload) = last_copied {
         if opts.print_stdout {
             println!("{payload}");
         }
         if !opts.quiet {
-            let count = payload.lines().count();
-            let first = payload.lines().next().unwrap_or("");
-            if count > 1 {
-                eprintln!("{}: {first} (+{})", app.labels().copied_prefix, count - 1);
-            } else {
-                eprintln!("{}: {first}", app.labels().copied_prefix);
-            }
+            eprintln!(
+                "{}: {}",
+                app.labels().copied_prefix,
+                copy::summarize_payload(&payload)
+            );
         }
     }
 

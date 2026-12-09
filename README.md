@@ -14,7 +14,8 @@ Suppose you want the line that runs tests inside a `justfile`:
 2. Type `just` in **Path includes** (`경로·파일 포함`).
 3. Press `Tab` and type `test` in **Content includes** (`문서 내용 포함`).
 4. Inspect the matched line in the preview pane.
-5. Press `Enter` to copy `justfile:2` over OSC 52 and exit.
+5. Press `Enter` to copy `justfile:2` over OSC 52 and see the clipboard confirmation banner.
+6. Keep searching/copying as needed, then press `Ctrl-C` or `Ctrl-Q` to quit.
 
 To copy multiple references in the order you selected them, mark items with `Ctrl-T` or `Space` in the results pane before pressing `Enter`.
 
@@ -47,7 +48,7 @@ pafi [OPTIONS] [DIR]
 | `--lang ko` or `--lang en` | Override UI language detection from `LC_ALL`, `LC_MESSAGES`, and `LANG`. |
 | `--rel` | Format copied paths relative to the search root. This is the default. |
 | `--abs` | Format copied paths as absolute paths. |
-| `--print` | Write copied references to stdout on exit. |
+| `--print` | Write the last copied references to stdout on exit. |
 | `--quiet` | Suppress the stderr copy summary on exit. |
 | `-V`, `--version` | Print the package version. |
 | `-h`, `--help` | Print CLI help. |
@@ -61,9 +62,9 @@ pafi [OPTIONS] [DIR]
 | `j`, `k`, `/` | Move down, move up, or jump to **Path includes** when results are focused. |
 | `Space`, `Ctrl-T` | Toggle a multi-select mark (`Space` works in results, `Ctrl-T` works anywhere). |
 | `PageUp`, `PageDown` | Scroll the syntax-highlighted preview pane. |
-| `Enter` | Copy `path:line` for content matches or `path` for file matches, then exit. |
-| `Ctrl-F` | Copy file paths only and exit. |
-| `Ctrl-D` | Copy deduplicated parent directory paths and exit. |
+| `Enter` | Copy `path:line` for content matches or `path` for file matches to clipboard. |
+| `Ctrl-F` | Copy file paths only to clipboard. |
+| `Ctrl-D` | Copy deduplicated parent directory paths to clipboard. |
 | `Ctrl-O` | Toggle the drawer for path excludes, content excludes, search folder, and options. |
 | `Ctrl-E` | Toggle literal smart-case matching and regex smart-case matching. |
 | `Ctrl-R` | Toggle relative and absolute path formatting. |
@@ -72,7 +73,7 @@ pafi [OPTIONS] [DIR]
 | `Ctrl-X` | Toggle gitignored files. |
 | `Ctrl-L` | Toggle Korean and English labels. |
 | `F1`, `?` | Toggle keyboard help (`?` works when results are focused). |
-| `Esc`, `Ctrl-C` | Exit without copying. |
+| `Ctrl-C`, `Ctrl-Q` | Quit `pafi`. |
 
 ## Search rules
 
