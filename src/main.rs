@@ -5,7 +5,7 @@ use pathfinder_tui::{
     i18n::Locale,
     preview::PreviewCache,
     search::{SearchQuery, SearchResult, run_search},
-    terminal::TerminalSession,
+    terminal::{TerminalSession, resolve_editor_from_env},
     ui,
     worker::Worker,
 };
@@ -119,6 +119,7 @@ Keybindings:\n  \
   PageUp/PageDown  Scroll preview\n  \
   Enter            Copy best reference (path:line or path) via OSC 52\n  \
   Ctrl-F / Ctrl-D  Copy file path / directory path via OSC 52\n  \
+  Ctrl-J / e       Open selected item in $VISUAL/$EDITOR (e in results)\n  \
   Ctrl-O           Toggle excludes, folder, and option drawer\n  \
   Ctrl-E           Toggle Regex mode\n  \
   Ctrl-R           Toggle Relative / Absolute paths\n  \
@@ -245,6 +246,50 @@ fn run() -> io::Result<()> {
                                 app.set_notice(msg);
                             }
                         },
+                        Command::OpenEditor => {
+                            if let Some((path, line)) = app
+                                .selected_item()
+                                .map(|item| (item.path.clone(), item.line))
+                            {
+                                let cmd = resolve_editor_from_env(&path, line);
+                                match terminal.run_editor(&app.active_root, &cmd) {
+                                    Ok(status) => {
+                                        preview_cache.clear();
+                                        pending_search_at = None;
+                                        search_id += 1;
+                                        app.searching = true;
+                                        worker.submit(search_id, app.search_query());
+                                        if !status.success() {
+                                            let msg = format!(
+                                                "{} ({}): {status}",
+                                                app.labels().editor_failed,
+                                                cmd.program
+                                            );
+                                            app.set_notice(msg);
+                                        }
+                                    }
+                                    Err(err) => {
+                                        let msg = if err.kind() == ErrorKind::NotFound {
+                                            format!(
+                                                "{} ({})",
+                                                app.labels().editor_missing,
+                                                cmd.program
+                                            )
+                                        } else {
+                                            format!(
+                                                "{} ({}): {err}",
+                                                app.labels().editor_failed,
+                                                cmd.program
+                                            )
+                                        };
+                                        app.set_notice(msg);
+                                    }
+                                }
+                            } else {
+                                let msg = app.labels().nothing_to_open.to_owned();
+                                app.set_notice(msg);
+                            }
+                        }
                         Command::Copy(kind) => {
                             let payload = app.copy_payload(kind);
                             if payload.is_empty() {

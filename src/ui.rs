@@ -801,6 +801,7 @@ mod tests {
         assert!(ko_help.contains("Ctrl-V"));
         assert!(ko_help.contains("Ctrl-X"));
         assert!(ko_help.contains("Ctrl-L"));
+        assert!(ko_help.contains("Ctrl-J / e"));
         assert!(ko_help.contains("Ctrl-C / Ctrl-Q"));
         assert!(ko_help.contains("F1 또는 Esc로 닫기"));
 
@@ -830,6 +831,7 @@ mod tests {
         let ko_rendered = buffer_text(&terminal);
         assert!(ko_rendered.contains("클립보드에 복사됨"));
         assert!(ko_rendered.contains("justfile:2"));
+        assert!(ko_rendered.contains("Ctrl-J 편집"));
         assert!(ko_rendered.contains("Ctrl-C/Q 종료"));
 
         app.locale = Locale::En;
@@ -839,6 +841,7 @@ mod tests {
         let en_rendered = buffer_text(&terminal);
         assert!(en_rendered.contains("Copied to clipboard"));
         assert!(en_rendered.contains("justfile:2"));
+        assert!(en_rendered.contains("Ctrl-J edit"));
         assert!(en_rendered.contains("Ctrl-C/Q quit"));
 
         app.set_notice("Nothing to copy".to_owned());

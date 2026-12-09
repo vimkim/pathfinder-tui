@@ -22,6 +22,7 @@ pub enum Command {
     None,
     TriggerSearch,
     OpenYazi,
+    OpenEditor,
     Copy(CopyKind),
     Exit,
 }
@@ -311,6 +312,9 @@ impl App {
             KeyCode::Char('g' | 'G') if ctrl => {
                 return Command::OpenYazi;
             }
+            KeyCode::Char('j' | 'J') if ctrl => {
+                return Command::OpenEditor;
+            }
             KeyCode::Char('v' | 'V') if ctrl => {
                 self.show_hidden = !self.show_hidden;
                 return Command::TriggerSearch;
@@ -342,6 +346,9 @@ impl App {
                 }
                 (KeyCode::Char('?'), false) => {
                     self.help_open = true;
+                }
+                (KeyCode::Char('e'), false) => {
+                    return Command::OpenEditor;
                 }
                 _ => {}
             }
@@ -584,6 +591,10 @@ mod tests {
             Command::OpenYazi
         );
         assert_eq!(
+            app.handle_key(key(KeyCode::Char('j'), KeyModifiers::CONTROL)),
+            Command::OpenEditor
+        );
+        assert_eq!(
             app.handle_key(key(KeyCode::Char('l'), KeyModifiers::CONTROL)),
             Command::None
         );
@@ -745,5 +756,34 @@ mod tests {
         assert!(app.status_message.is_some());
         app.handle_key(key(KeyCode::Down, KeyModifiers::NONE));
         assert!(app.status_message.is_none());
+    }
+
+    #[test]
+    fn editor_shortcut_works_globally_with_ctrl_j_and_in_results_with_e() {
+        let dir = TempDir::new().unwrap();
+        let mut app = App::new(dir.path().to_path_buf(), Locale::En, PathStyle::Relative);
+
+        // In input focus, 'e' types into the input while Ctrl-J opens the editor.
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('e'), KeyModifiers::NONE)),
+            Command::TriggerSearch
+        );
+        assert_eq!(app.file_include.value(), "e");
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('j'), KeyModifiers::CONTROL)),
+            Command::OpenEditor
+        );
+        assert_eq!(app.file_include.value(), "e");
+
+        // In results focus, both 'e' and Ctrl-J open the editor.
+        app.focus = Focus::Results;
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('e'), KeyModifiers::NONE)),
+            Command::OpenEditor
+        );
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('j'), KeyModifiers::CONTROL)),
+            Command::OpenEditor
+        );
     }
 }

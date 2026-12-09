@@ -65,6 +65,7 @@ pafi [OPTIONS] [DIR]
 | `Enter` | Copy `path:line` for content matches or `path` for file matches to clipboard. |
 | `Ctrl-F` | Copy file paths only to clipboard. |
 | `Ctrl-D` | Copy deduplicated parent directory paths to clipboard. |
+| `Ctrl-J`, `e` | Open the highlighted file (at its matched line) in `$VISUAL` / `$EDITOR` (`e` works in results) and return to `pafi` on exit. |
 | `Ctrl-O` | Toggle the drawer for path excludes, content excludes, search folder, and options. |
 | `Ctrl-E` | Toggle literal smart-case matching and regex smart-case matching. |
 | `Ctrl-R` | Toggle relative and absolute path formatting. |

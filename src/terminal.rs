@@ -14,11 +14,12 @@ use ratatui::{
     layout::{Position, Size},
 };
 use std::{
+    ffi::OsString,
     fs::{File, OpenOptions},
     io::{self, Write},
     os::fd::AsRawFd,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Command, ExitStatus, Stdio},
 };
 
 struct TtyBackend {
@@ -127,6 +128,140 @@ impl Backend for TtyBackend {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EditorCommand {
+    pub program: String,
+    pub args: Vec<OsString>,
+}
+
+pub fn resolve_editor_from_env(path: &Path, line: Option<usize>) -> EditorCommand {
+    let visual = std::env::var("VISUAL").ok();
+    let editor = std::env::var("EDITOR").ok();
+    resolve_editor_command(visual.as_deref(), editor.as_deref(), path, line)
+}
+
+pub fn resolve_editor_command(
+    visual: Option<&str>,
+    editor: Option<&str>,
+    path: &Path,
+    line: Option<usize>,
+) -> EditorCommand {
+    let mut words = [visual, editor]
+        .into_iter()
+        .flatten()
+        .map(parse_command_words)
+        .find(|parsed| !parsed.is_empty())
+        .unwrap_or_else(|| vec!["vi".to_owned()]);
+
+    let program = words.remove(0);
+    let mut args: Vec<OsString> = words.into_iter().map(OsString::from).collect();
+
+    let basename = Path::new(&program)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or(&program)
+        .to_ascii_lowercase();
+
+    match basename.as_str() {
+        "vi" | "vim" | "nvim" | "view" | "gvim" | "vim.basic" | "vim.tiny" | "nano"
+        | "emacs" | "emacsclient" | "joe" | "jed" | "kak" | "less" | "micro" => {
+            if let Some(line) = line {
+                args.push(OsString::from(format!("+{line}")));
+            }
+            args.push(path.as_os_str().to_os_string());
+        }
+        "hx" | "helix" | "zed" | "subl" | "sublime_text" => {
+            args.push(path_with_line(path, line));
+        }
+        "code" | "code-insiders" | "codium" | "cursor" | "windsurf" => {
+            if line.is_some() {
+                args.push(OsString::from("--goto"));
+            }
+            args.push(path_with_line(path, line));
+        }
+        _ => {
+            args.push(path.as_os_str().to_os_string());
+        }
+    }
+
+    EditorCommand { program, args }
+}
+
+fn path_with_line(path: &Path, line: Option<usize>) -> OsString {
+    let mut target = path.as_os_str().to_os_string();
+    if let Some(line) = line {
+        target.push(format!(":{line}"));
+    }
+    target
+}
+
+fn parse_command_words(raw: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut current = String::new();
+    let mut in_token = false;
+    let mut in_single = false;
+    let mut in_double = false;
+    let mut escaped = false;
+
+    for ch in raw.chars() {
+        if escaped {
+            current.push(ch);
+            in_token = true;
+            escaped = false;
+            continue;
+        }
+        if in_single {
+            if ch == '\'' {
+                in_single = false;
+            } else {
+                current.push(ch);
+            }
+            continue;
+        }
+        if in_double {
+            match ch {
+                '"' => in_double = false,
+                '\\' => escaped = true,
+                _ => current.push(ch),
+            }
+            continue;
+        }
+        match ch {
+            '\'' => {
+                in_single = true;
+                in_token = true;
+            }
+            '"' => {
+                in_double = true;
+                in_token = true;
+            }
+            '\\' => {
+                escaped = true;
+                in_token = true;
+            }
+            c if c.is_whitespace() => {
+                if in_token {
+                    words.push(std::mem::take(&mut current));
+                    in_token = false;
+                }
+            }
+            _ => {
+                current.push(ch);
+                in_token = true;
+            }
+        }
+    }
+
+    if escaped {
+        current.push('\\');
+        in_token = true;
+    }
+    if in_token {
+        words.push(current);
+    }
+    words
+}
+
 pub struct TerminalSession {
     terminal: Terminal<TtyBackend>,
     cleanup: File,
@@ -179,8 +314,11 @@ impl TerminalSession {
         copy::write_osc52(&mut self.cleanup, payload)
     }
 
-    pub fn run_yazi_picker(&mut self, start_dir: &Path) -> io::Result<Option<PathBuf>> {
-        let cwd_file = tempfile::NamedTempFile::new()?;
+    fn run_in_tty<T>(
+        &mut self,
+        label: &str,
+        action: impl FnOnce(File, File, File) -> io::Result<T>,
+    ) -> io::Result<T> {
         let suspend = (|| {
             self.cleanup.flush()?;
             execute!(self.cleanup, LeaveAlternateScreen, Show)?;
@@ -192,14 +330,7 @@ impl TerminalSession {
             let tty_in = OpenOptions::new().read(true).write(true).open("/dev/tty")?;
             let tty_out = tty_in.try_clone()?;
             let tty_err = tty_in.try_clone()?;
-            Command::new("yazi")
-                .arg("--cwd-file")
-                .arg(cwd_file.path())
-                .arg(start_dir)
-                .stdin(Stdio::from(tty_in))
-                .stdout(Stdio::from(tty_out))
-                .stderr(Stdio::from(tty_err))
-                .status()
+            action(tty_in, tty_out, tty_err)
         });
 
         let restore = (|| {
@@ -211,11 +342,26 @@ impl TerminalSession {
 
         if let Err(restore_err) = restore {
             return Err(io::Error::other(format!(
-                "Could not restore terminal after yazi: {restore_err}"
+                "Could not restore terminal after {label}: {restore_err}"
             )));
         }
 
-        let status = child_res?;
+        child_res
+    }
+
+    pub fn run_yazi_picker(&mut self, start_dir: &Path) -> io::Result<Option<PathBuf>> {
+        let cwd_file = tempfile::NamedTempFile::new()?;
+        let status = self.run_in_tty("yazi", |tty_in, tty_out, tty_err| {
+            Command::new("yazi")
+                .arg("--cwd-file")
+                .arg(cwd_file.path())
+                .arg(start_dir)
+                .stdin(Stdio::from(tty_in))
+                .stdout(Stdio::from(tty_out))
+                .stderr(Stdio::from(tty_err))
+                .status()
+        })?;
+
         if !status.success() {
             return Ok(None);
         }
@@ -231,6 +377,18 @@ impl TerminalSession {
         } else {
             Ok(None)
         }
+    }
+
+    pub fn run_editor(&mut self, work_dir: &Path, cmd: &EditorCommand) -> io::Result<ExitStatus> {
+        self.run_in_tty(&cmd.program, |tty_in, tty_out, tty_err| {
+            Command::new(&cmd.program)
+                .args(&cmd.args)
+                .current_dir(work_dir)
+                .stdin(Stdio::from(tty_in))
+                .stdout(Stdio::from(tty_out))
+                .stderr(Stdio::from(tty_err))
+                .status()
+        })
     }
 
     fn restore_modes(&self) -> io::Result<()> {
@@ -261,5 +419,115 @@ impl Drop for TerminalSession {
             Show
         );
         let _ = self.cleanup.flush();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_editor_prefers_visual_then_editor_then_vi() {
+        let file = Path::new("/tmp/foo.rs");
+
+        assert_eq!(
+            resolve_editor_command(Some("nvim"), Some("vim"), file, Some(12)),
+            EditorCommand {
+                program: "nvim".to_owned(),
+                args: vec![OsString::from("+12"), OsString::from("/tmp/foo.rs")],
+            }
+        );
+
+        assert_eq!(
+            resolve_editor_command(Some("   "), Some("vim"), file, Some(12)),
+            EditorCommand {
+                program: "vim".to_owned(),
+                args: vec![OsString::from("+12"), OsString::from("/tmp/foo.rs")],
+            }
+        );
+
+        assert_eq!(
+            resolve_editor_command(None, Some(""), file, None),
+            EditorCommand {
+                program: "vi".to_owned(),
+                args: vec![OsString::from("/tmp/foo.rs")],
+            }
+        );
+    }
+
+    #[test]
+    fn resolve_editor_formats_line_numbers_for_nvim_helix_code_and_unknown() {
+        let file = Path::new("src/main.rs");
+
+        assert_eq!(
+            resolve_editor_command(None, Some("/usr/local/bin/NVIM"), file, Some(42)),
+            EditorCommand {
+                program: "/usr/local/bin/NVIM".to_owned(),
+                args: vec![OsString::from("+42"), OsString::from("src/main.rs")],
+            }
+        );
+
+        assert_eq!(
+            resolve_editor_command(None, Some("hx"), file, Some(42)),
+            EditorCommand {
+                program: "hx".to_owned(),
+                args: vec![OsString::from("src/main.rs:42")],
+            }
+        );
+
+        assert_eq!(
+            resolve_editor_command(None, Some("code"), file, Some(42)),
+            EditorCommand {
+                program: "code".to_owned(),
+                args: vec![OsString::from("--goto"), OsString::from("src/main.rs:42")],
+            }
+        );
+
+        assert_eq!(
+            resolve_editor_command(None, Some("code"), file, None),
+            EditorCommand {
+                program: "code".to_owned(),
+                args: vec![OsString::from("src/main.rs")],
+            }
+        );
+
+        assert_eq!(
+            resolve_editor_command(None, Some("custom-ed"), file, Some(42)),
+            EditorCommand {
+                program: "custom-ed".to_owned(),
+                args: vec![OsString::from("src/main.rs")],
+            }
+        );
+    }
+
+    #[test]
+    fn resolve_editor_parses_quoted_and_flagged_editor_commands() {
+        let file = Path::new("README.md");
+
+        assert_eq!(
+            resolve_editor_command(Some("\"/opt/My Editor/nvim\" -u NONE"), None, file, Some(7)),
+            EditorCommand {
+                program: "/opt/My Editor/nvim".to_owned(),
+                args: vec![
+                    OsString::from("-u"),
+                    OsString::from("NONE"),
+                    OsString::from("+7"),
+                    OsString::from("README.md"),
+                ],
+            }
+        );
+
+        assert_eq!(
+            resolve_editor_command(None, Some("code --wait --reuse-window"), file, Some(3)),
+            EditorCommand {
+                program: "code".to_owned(),
+                args: vec![
+                    OsString::from("--wait"),
+                    OsString::from("--reuse-window"),
+                    OsString::from("--goto"),
+                    OsString::from("README.md:3"),
+                ],
+            }
+        );
     }
 }
