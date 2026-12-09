@@ -8,7 +8,7 @@ use ratatui::{
     layout::{Constraint, Direction, Layout, Position, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, List, ListItem, ListState, Paragraph},
+    widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph},
 };
 use tui_input::Input;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
@@ -46,7 +46,9 @@ pub fn render(frame: &mut Frame, app: &mut App, preview_cache: &mut PreviewCache
     render_preview(frame, body_panes[1], app, preview_cache);
     render_footer(frame, outer[3], app);
 
-    if let Some(pos) = cursor {
+    if app.help_open {
+        render_help_overlay(frame, area, app);
+    } else if let Some(pos) = cursor {
         frame.set_cursor_position(pos);
     }
 }
@@ -213,7 +215,7 @@ fn render_inputs(frame: &mut Frame, area: Rect, app: &App) -> Option<Position> {
         }
         if row < inner.height {
             let options_str = format!(
-                " [Ctrl-E:{}] [Ctrl-R:{}] [Alt-H:{}] [Alt-I:{}] [Ctrl-G:yazi]",
+                " [Ctrl-E:{}] [Ctrl-R:{}] [Ctrl-V:{}] [Ctrl-X:{}] [Ctrl-G:yazi]",
                 if app.use_regex {
                     labels.badge_regex
                 } else {
@@ -624,6 +626,66 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
     );
 }
 
+fn render_help_overlay(frame: &mut Frame, area: Rect, app: &App) {
+    if area.width < 12 || area.height < 6 {
+        return;
+    }
+    let labels = app.labels();
+    let popup_w = area.width.saturating_sub(4).min(78).max(area.width.min(20));
+    let desired_h = (labels.help_rows.len() as u16) + 4;
+    let popup_h = area.height.saturating_sub(2).min(desired_h).max(area.height.min(6));
+    let x = area.x + (area.width - popup_w) / 2;
+    let y = area.y + (area.height - popup_h) / 2;
+    let popup = Rect::new(x, y, popup_w, popup_h);
+
+    frame.render_widget(Clear, popup);
+
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(Color::Cyan))
+        .title(format!(" {} ", labels.help_title));
+    let inner = block.inner(popup);
+    frame.render_widget(block, popup);
+
+    if inner.width == 0 || inner.height == 0 {
+        return;
+    }
+
+    let key_col_w = 24usize;
+    let mut lines: Vec<Line<'static>> = labels
+        .help_rows
+        .iter()
+        .map(|(shortcut, desc)| {
+            let w = shortcut.width();
+            let pad = " ".repeat(key_col_w.saturating_sub(w));
+            Line::from(vec![
+                Span::styled(
+                    format!(" {shortcut}{pad} "),
+                    Style::default()
+                        .fg(Color::Cyan)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled((*desc).to_owned(), Style::default().fg(Color::White)),
+            ])
+        })
+        .collect();
+
+    if inner.height as usize > lines.len() + 1 {
+        lines.push(Line::default());
+        lines.push(Line::from(Span::styled(
+            format!(" {}", labels.help_close_hint),
+            Style::default().fg(Color::DarkGray),
+        )));
+    } else if inner.height as usize > lines.len() {
+        lines.push(Line::from(Span::styled(
+            format!(" {}", labels.help_close_hint),
+            Style::default().fg(Color::DarkGray),
+        )));
+    }
+
+    frame.render_widget(Paragraph::new(lines), inner);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -707,5 +769,35 @@ mod tests {
         assert!(en_expanded.contains("Path excludes"));
         assert!(en_expanded.contains("Search folder"));
         assert!(en_expanded.contains("Will copy (Enter): justfile:2"));
+    }
+
+    #[test]
+    fn renders_help_overlay_in_korean_and_english() {
+        let dir = TempDir::new().unwrap();
+        let mut cache = PreviewCache::with_no_color(true);
+        let mut app = App::new(dir.path().to_path_buf(), Locale::Ko, PathStyle::Relative);
+        app.help_open = true;
+
+        let backend = TestBackend::new(110, 28);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| render(frame, &mut app, &mut cache))
+            .unwrap();
+        let ko_help = buffer_text(&terminal);
+        assert!(ko_help.contains("단축키 도움말"));
+        assert!(ko_help.contains("Ctrl-V"));
+        assert!(ko_help.contains("Ctrl-X"));
+        assert!(ko_help.contains("Ctrl-L"));
+        assert!(ko_help.contains("F1 또는 Esc로 닫기"));
+
+        app.locale = Locale::En;
+        let narrow = TestBackend::new(60, 20);
+        let mut narrow_term = Terminal::new(narrow).unwrap();
+        narrow_term
+            .draw(|frame| render(frame, &mut app, &mut cache))
+            .unwrap();
+        let en_help = buffer_text(&narrow_term);
+        assert!(en_help.contains("Keyboard shortcuts"));
+        assert!(en_help.contains("Ctrl-V"));
     }
 }

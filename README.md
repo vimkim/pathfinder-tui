@@ -68,9 +68,10 @@ pafi [OPTIONS] [DIR]
 | `Ctrl-E` | Toggle literal smart-case matching and regex smart-case matching. |
 | `Ctrl-R` | Toggle relative and absolute path formatting. |
 | `Ctrl-G` | Open `yazi` to pick a new search folder. |
-| `Alt-H` | Toggle hidden files. |
-| `Alt-I` | Toggle gitignored files. |
-| `Alt-L` | Toggle Korean and English labels. |
+| `Ctrl-V` | Toggle hidden files. |
+| `Ctrl-X` | Toggle gitignored files. |
+| `Ctrl-L` | Toggle Korean and English labels. |
+| `F1`, `?` | Toggle keyboard help (`?` works when results are focused). |
 | `Esc`, `Ctrl-C` | Exit without copying. |
 
 ## Search rules

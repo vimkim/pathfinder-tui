@@ -123,8 +123,9 @@ Keybindings:\n  \
   Ctrl-E           Toggle Regex mode\n  \
   Ctrl-R           Toggle Relative / Absolute paths\n  \
   Ctrl-G           Pick folder with yazi\n  \
-  Alt-H / Alt-I    Toggle hidden / gitignored files\n  \
-  Alt-L            Toggle Korean / English UI\n  \
+  Ctrl-V / Ctrl-X  Toggle hidden / gitignored files\n  \
+  Ctrl-L           Toggle Korean / English UI\n  \
+  F1 / ?           Toggle keyboard help (? in results)\n  \
   Esc / Ctrl-C     Quit without copying",
         pathfinder_tui::version_line()
     );
@@ -211,10 +212,9 @@ fn run() -> io::Result<()> {
                     match app.handle_key(key) {
                         Command::None => {}
                         Command::TriggerSearch => {
-                            let is_toggle = key.modifiers.intersects(
-                                crossterm::event::KeyModifiers::CONTROL
-                                    | crossterm::event::KeyModifiers::ALT,
-                            );
+                            let is_toggle = key
+                                .modifiers
+                                .contains(crossterm::event::KeyModifiers::CONTROL);
                             if is_toggle {
                                 pending_search_at = None;
                                 search_id += 1;

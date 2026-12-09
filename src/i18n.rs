@@ -81,6 +81,9 @@ pub struct Labels {
     pub selected_unit: &'static str,
     pub matches_unit: &'static str,
     pub key_legend: &'static str,
+    pub help_title: &'static str,
+    pub help_close_hint: &'static str,
+    pub help_rows: &'static [(&'static str, &'static str)],
 }
 
 const KO_LABELS: Labels = Labels {
@@ -127,7 +130,28 @@ const KO_LABELS: Labels = Labels {
     copied_prefix: "복사됨",
     selected_unit: "선택",
     matches_unit: "건",
-    key_legend: "Tab 이동 | ↑↓ 선택 | Space/Ctrl-T 다중 | Enter 복사 | Ctrl-F 파일 | Ctrl-D 폴더 | Ctrl-O 필터 | Ctrl-G yazi | Alt-L EN | Esc 종료",
+    key_legend: "Tab 이동 | ↑↓ 선택 | Ctrl-T 다중 | Enter 복사 | Ctrl-F 파일 | Ctrl-D 폴더 | Ctrl-O 필터 | F1 도움말 | Esc 종료",
+    help_title: "단축키 도움말",
+    help_close_hint: "F1 또는 Esc로 닫기 · Ctrl-L로 언어 전환",
+    help_rows: &[
+        ("Tab / Shift-Tab", "입력칸과 검색 결과 간 포커스 이동"),
+        ("↑ / ↓ / Ctrl-N / Ctrl-P", "어디서나 결과 항목 위아래 선택"),
+        ("j / k / /", "결과 포커스일 때 이동 및 첫 입력칸 복귀"),
+        ("Space / Ctrl-T", "다중 선택 표시 토글 (Space는 결과 포커스)"),
+        ("PageUp / PageDown", "미리보기 위아래 스크롤"),
+        ("Enter", "내용 검색이면 파일:줄, 아니면 파일 복사 후 종료"),
+        ("Ctrl-F", "파일 경로만 복사 후 종료"),
+        ("Ctrl-D", "중복 제거된 부모 폴더 경로 복사 후 종료"),
+        ("Ctrl-O", "제외 필터 · 폴더 · 옵션 서랍 펼치기/접기"),
+        ("Ctrl-E", "리터럴(AND/OR) / 정규식 검색 전환"),
+        ("Ctrl-R", "상대 경로 / 절대 경로 전환"),
+        ("Ctrl-V", "숨김 파일 포함 토글"),
+        ("Ctrl-X", "무시(.gitignore) 파일 포함 토글"),
+        ("Ctrl-G", "yazi로 검색 폴더 선택"),
+        ("Ctrl-L", "한국어 / 영어 UI 전환"),
+        ("F1 / ?", "도움말 열기/닫기 (?는 결과 포커스)"),
+        ("Esc / Ctrl-C", "복사하지 않고 종료"),
+    ],
 };
 
 const EN_LABELS: Labels = Labels {
@@ -174,7 +198,28 @@ const EN_LABELS: Labels = Labels {
     copied_prefix: "Copied",
     selected_unit: "marked",
     matches_unit: "matches",
-    key_legend: "Tab focus | ↑↓ move | Space/Ctrl-T mark | Enter copy | Ctrl-F file | Ctrl-D dir | Ctrl-O filters | Ctrl-G yazi | Alt-L KO | Esc quit",
+    key_legend: "Tab focus | ↑↓ move | Ctrl-T mark | Enter copy | Ctrl-F file | Ctrl-D dir | Ctrl-O filters | F1 help | Esc quit",
+    help_title: "Keyboard shortcuts",
+    help_close_hint: "Press F1 or Esc to close · Ctrl-L to switch language",
+    help_rows: &[
+        ("Tab / Shift-Tab", "Cycle focus across inputs and results"),
+        ("↑ / ↓ / Ctrl-N / Ctrl-P", "Move selected result from any focus"),
+        ("j / k / /", "Move selection or jump to Path includes in results"),
+        ("Space / Ctrl-T", "Toggle multi-select mark (Space in results)"),
+        ("PageUp / PageDown", "Scroll preview pane"),
+        ("Enter", "Copy path:line or path via OSC 52 and exit"),
+        ("Ctrl-F", "Copy file paths only and exit"),
+        ("Ctrl-D", "Copy deduplicated parent folders and exit"),
+        ("Ctrl-O", "Toggle excludes, folder, and options drawer"),
+        ("Ctrl-E", "Toggle literal vs regex matching"),
+        ("Ctrl-R", "Toggle relative vs absolute paths"),
+        ("Ctrl-V", "Toggle hidden files"),
+        ("Ctrl-X", "Toggle gitignored files"),
+        ("Ctrl-G", "Pick search folder with yazi"),
+        ("Ctrl-L", "Toggle Korean / English UI"),
+        ("F1 / ?", "Toggle this help (? in results)"),
+        ("Esc / Ctrl-C", "Quit without copying"),
+    ],
 };
 
 impl Labels {

@@ -36,6 +36,7 @@ pub struct App {
     pub root_dir_invalid: bool,
     pub focus: Focus,
     pub options_open: bool,
+    pub help_open: bool,
     pub use_regex: bool,
     pub path_style: PathStyle,
     pub show_hidden: bool,
@@ -66,6 +67,7 @@ impl App {
             root_dir_invalid: false,
             focus: Focus::FileInclude,
             options_open: false,
+            help_open: false,
             use_regex: false,
             path_style,
             show_hidden: false,
@@ -184,14 +186,36 @@ impl App {
     }
 
     pub fn handle_key(&mut self, key: KeyEvent) -> Command {
+        if key.modifiers.contains(KeyModifiers::ALT) {
+            return Command::None;
+        }
         self.status_message = None;
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
-        let alt = key.modifiers.contains(KeyModifiers::ALT);
         let shift = key.modifiers.contains(KeyModifiers::SHIFT);
+
+        if matches!(key.code, KeyCode::Char('c' | 'C')) && ctrl {
+            return Command::Exit;
+        }
+
+        if self.help_open {
+            match key.code {
+                KeyCode::F(1) | KeyCode::Esc | KeyCode::Enter | KeyCode::Char('?' | 'q' | 'Q') => {
+                    self.help_open = false;
+                }
+                KeyCode::Char('l' | 'L') if ctrl => {
+                    self.locale = self.locale.toggle();
+                }
+                _ => {}
+            }
+            return Command::None;
+        }
 
         match key.code {
             KeyCode::Esc => return Command::Exit,
-            KeyCode::Char('c' | 'C') if ctrl => return Command::Exit,
+            KeyCode::F(1) => {
+                self.help_open = true;
+                return Command::None;
+            }
             KeyCode::Enter => return Command::CopyAndExit(CopyKind::Auto),
             KeyCode::Tab => {
                 self.cycle_focus(!shift);
@@ -261,15 +285,15 @@ impl App {
             KeyCode::Char('g' | 'G') if ctrl => {
                 return Command::OpenYazi;
             }
-            KeyCode::Char('h' | 'H') if alt && !ctrl => {
+            KeyCode::Char('v' | 'V') if ctrl => {
                 self.show_hidden = !self.show_hidden;
                 return Command::TriggerSearch;
             }
-            KeyCode::Char('i' | 'I') if alt && !ctrl => {
+            KeyCode::Char('x' | 'X') if ctrl => {
                 self.include_ignored = !self.include_ignored;
                 return Command::TriggerSearch;
             }
-            KeyCode::Char('l' | 'L') if alt && !ctrl => {
+            KeyCode::Char('l' | 'L') if ctrl => {
                 self.locale = self.locale.toggle();
                 return Command::None;
             }
@@ -277,18 +301,21 @@ impl App {
         }
 
         if self.focus == Focus::Results {
-            match (key.code, ctrl, alt) {
-                (KeyCode::Char(' '), false, false) => {
+            match (key.code, ctrl) {
+                (KeyCode::Char(' '), false) => {
                     self.toggle_current_mark();
                 }
-                (KeyCode::Char('j'), false, false) => {
+                (KeyCode::Char('j'), false) => {
                     self.move_selection(1);
                 }
-                (KeyCode::Char('k'), false, false) => {
+                (KeyCode::Char('k'), false) => {
                     self.move_selection(-1);
                 }
-                (KeyCode::Char('/'), false, false) => {
+                (KeyCode::Char('/'), false) => {
                     self.focus = Focus::FileInclude;
+                }
+                (KeyCode::Char('?'), false) => {
+                    self.help_open = true;
                 }
                 _ => {}
             }
@@ -531,20 +558,39 @@ mod tests {
             Command::OpenYazi
         );
         assert_eq!(
-            app.handle_key(key(KeyCode::Char('l'), KeyModifiers::ALT)),
+            app.handle_key(key(KeyCode::Char('l'), KeyModifiers::CONTROL)),
             Command::None
         );
         assert_eq!(app.locale, Locale::En);
         assert_eq!(
-            app.handle_key(key(KeyCode::Char('h'), KeyModifiers::ALT)),
+            app.handle_key(key(KeyCode::Char('v'), KeyModifiers::CONTROL)),
             Command::TriggerSearch
         );
         assert!(app.show_hidden);
         assert_eq!(
-            app.handle_key(key(KeyCode::Char('i'), KeyModifiers::ALT)),
+            app.handle_key(key(KeyCode::Char('x'), KeyModifiers::CONTROL)),
             Command::TriggerSearch
         );
         assert!(app.include_ignored);
+
+        // Alt combinations are ignored so Alt remains reserved for Herdr.
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('h'), KeyModifiers::ALT)),
+            Command::None
+        );
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('i'), KeyModifiers::ALT)),
+            Command::None
+        );
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('l'), KeyModifiers::ALT)),
+            Command::None
+        );
+        assert_eq!(app.locale, Locale::En);
+        assert!(app.show_hidden);
+        assert!(app.include_ignored);
+        assert!(app.file_include.value().is_empty());
+
         assert_eq!(
             app.handle_key(key(KeyCode::Esc, KeyModifiers::NONE)),
             Command::Exit
@@ -578,5 +624,42 @@ mod tests {
 
         app.handle_key(key(KeyCode::Char('r'), KeyModifiers::CONTROL));
         assert_eq!(app.path_style, PathStyle::Absolute);
+    }
+
+    #[test]
+    fn help_overlay_opens_blocks_input_and_closes_without_exiting() {
+        let dir = TempDir::new().unwrap();
+        let mut app = App::new(dir.path().to_path_buf(), Locale::Ko, PathStyle::Relative);
+
+        assert_eq!(app.handle_key(key(KeyCode::F(1), KeyModifiers::NONE)), Command::None);
+        assert!(app.help_open);
+
+        assert_eq!(app.handle_key(key(KeyCode::Char('a'), KeyModifiers::NONE)), Command::None);
+        assert!(app.file_include.value().is_empty());
+
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('l'), KeyModifiers::CONTROL)),
+            Command::None
+        );
+        assert_eq!(app.locale, Locale::En);
+        assert!(app.help_open);
+
+        assert_eq!(app.handle_key(key(KeyCode::Esc, KeyModifiers::NONE)), Command::None);
+        assert!(!app.help_open);
+
+        app.focus = Focus::Results;
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('?'), KeyModifiers::NONE)),
+            Command::None
+        );
+        assert!(app.help_open);
+
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('c'), KeyModifiers::CONTROL)),
+            Command::Exit
+        );
+
+        app.handle_key(key(KeyCode::F(1), KeyModifiers::NONE));
+        assert!(!app.help_open);
     }
 }
