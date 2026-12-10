@@ -102,7 +102,7 @@ To copy several references in the order you picked them, mark items with `Ctrl-T
 ## Development
 
 ```sh
-just check            # cargo test, then cargo clippy with -D warnings
+just check            # cargo fmt --check, cargo test, then cargo clippy with -D warnings
 just run --lang en .  # run pafi from this checkout
 just readme-diagrams  # regenerate assets/readme/how-it-works-*.svg
 ```

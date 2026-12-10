@@ -17,8 +17,8 @@ install:
 run *args:
     cargo run --release --bin pafi -- {{args}}
 
-# Run tests, then clippy with warnings as errors
-check: test lint
+# Check formatting, run tests, then clippy with warnings as errors
+check: fmt-check test lint
 
 # Run the test suite
 test:

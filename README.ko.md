@@ -102,7 +102,7 @@ pafi [OPTIONS] [DIR]
 ## 개발
 
 ```sh
-just check            # cargo test, then cargo clippy with -D warnings
+just check            # cargo fmt --check, cargo test, then cargo clippy with -D warnings
 just run --lang en .  # run pafi from this checkout
 just readme-diagrams  # regenerate assets/readme/how-it-works-*.svg
 ```
