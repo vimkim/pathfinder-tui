@@ -1,37 +1,38 @@
-# pathfinder-tui
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/hero-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="./assets/readme/hero-light.svg">
+    <img src="./assets/readme/hero-light.svg" width="100%" alt="pathfinder-tui (pafi): filter files by path and content, then copy path:line references">
+  </picture>
+</p>
 
-`pafi` is a copy-first terminal UI for finding file paths, directory paths, and `path:line` references for AI coding agents. It succeeds `dirpick` with dual path and content filters, live syntax-highlighted previews, Korean and English UI support, and OSC 52 clipboard output.
+<p align="center"><strong>English</strong> · <a href="./README.ko.md">한국어</a></p>
 
-## Why `pafi`
+`pafi` is a terminal UI that finds file paths, directory paths, and `path:line` references, then copies them to the clipboard for an AI coding agent prompt. You type part of the path and part of the file content in two inputs, and the list narrows as you type.
 
-When prompting an AI coding agent in a terminal, you often know part of the file path and part of the text inside it. `pafi` shows both inputs together so you can narrow results in one pass and copy the exact reference to your clipboard.
+## How it works
 
-### Example workflow
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/how-it-works-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="./assets/readme/how-it-works-light.svg">
+    <img src="./assets/readme/how-it-works-light.svg" width="100%" alt="pafi data flow: filter inputs, search worker, path match and content scan, result list, then clipboard, preview pane, or editor">
+  </picture>
+</p>
 
-Suppose you want the line that runs tests inside a `justfile`:
+Each keystroke in a filter input schedules a search 30 ms later, and a background worker runs only the newest query. The worker walks the folder in parallel with the `ignore` crate, which skips hidden and gitignored files by default, and checks each relative path against the path filters. When a content filter is set, the worker also reads each remaining text file line by line and returns `path:line` hits.
 
-1. Start `pafi` in your project directory.
-2. Type `just` in **Path includes** (`경로·파일 포함`).
-3. Press `Tab` and type `test` in **Content includes** (`문서 내용 포함`).
-4. Inspect the matched line in the preview pane.
-5. Press `Enter` to copy `justfile:2` over OSC 52 and see the clipboard confirmation banner.
-6. Keep searching/copying as needed, then press `Ctrl-C` or `Ctrl-Q` to quit.
+The result list holds at most 2000 items. The preview pane shows the highlighted item with syntax colors. `Enter` writes the selected reference to the terminal as an OSC 52 sequence, and `Ctrl-J` opens the file at that line in `$VISUAL` or `$EDITOR`.
 
-To copy multiple references in the order you selected them, mark items with `Ctrl-T` or `Space` in the results pane before pressing `Enter`.
-
-## Installation
-
-Build and install the `pafi` binary into `~/.local/bin`:
+## Quickstart
 
 ```sh
+git clone https://github.com/vimkim/pathfinder-tui
+cd pathfinder-tui
 just sync
 ```
 
-You can also install directly with Cargo:
-
-```sh
-cargo install --locked --path . --bin pafi
-```
+`just sync` installs `pafi` into `~/.local/bin`. Run `pafi` in a project directory, or run `just --choose` to pick another recipe.
 
 ## Usage
 
@@ -40,6 +41,19 @@ pafi [OPTIONS] [DIR]
 ```
 
 `DIR` defaults to the current working directory.
+
+### Example
+
+To copy the line in a `justfile` that runs `cargo test`:
+
+1. Start `pafi` in the project directory.
+2. Type `just` in **Path includes** (`경로·파일 포함`).
+3. Press `Tab` and type `cargo test` in **Content includes** (`문서 내용 포함`).
+4. Check the matched line in the preview pane.
+5. Press `Enter`. `pafi` copies a reference such as `justfile:25` and shows a confirmation banner.
+6. Keep searching and copying, then press `Ctrl-C` or `Ctrl-Q` to quit.
+
+To copy several references in the order you picked them, mark items with `Ctrl-T` or `Space` in the results pane, then press `Enter`.
 
 ### CLI flags
 
@@ -82,4 +96,15 @@ pafi [OPTIONS] [DIR]
 - **Regex mode.** Press `Ctrl-E` to compile the full input string as a regular expression.
 - **Smart-case.** Matching is case-insensitive unless the token or regex contains an uppercase letter.
 - **Content excludes.** Any line matching **Content excludes** rejects the entire file, even when **Content includes** is empty.
-- **Clipboard transport.** Copy actions emit OSC 52 sequences directly to `/dev/tty` and never shell out to `xclip` or `xsel`.
+- **Skipped files.** Content search skips files over 2 MiB, files with a NUL byte in the first 8 KiB, and files that are not UTF-8. It keeps at most 50 matching lines per file.
+- **Clipboard transport.** Copy actions write OSC 52 sequences directly to `/dev/tty` and never call `xclip` or `xsel`, so copying also works over SSH in terminals that support OSC 52.
+
+## Development
+
+```sh
+just check            # cargo test, then cargo clippy with -D warnings
+just run --lang en .  # run pafi from this checkout
+just readme-diagrams  # regenerate assets/readme/how-it-works-*.svg
+```
+
+`just readme-diagrams` rebuilds the diagram from `assets/readme/source/how-it-works.json` with the Archify skill. Set `ARCHIFY` to the skill directory if it is not at `~/.claude/skills/archify`.

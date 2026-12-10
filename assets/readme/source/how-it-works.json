@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "pafi search and copy flow",
+    "locale": "en",
+    "output": ".archify/how-it-works/how-it-works.html",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "repository": {
+      "url": "https://github.com/vimkim/pathfinder-tui.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "395bda3bb2ffeab5e7ca64100292e4548a0ba58e"
+    }
+  },
+  "stages": [
+    { "label": "Input" },
+    { "label": "Schedule" },
+    { "label": "Match" },
+    { "label": "Results" },
+    { "label": "Output" }
+  ],
+  "nodes": [
+    {
+      "id": "filters", "type": "frontend", "label": "Filter inputs", "sublabel": "path + content", "stage": 0, "row": 1, "tag": "keystrokes",
+      "sources": [
+        { "path": "src/app.rs", "line": 106, "end_line": 117, "label": "search_query()" },
+        { "path": "src/main.rs", "line": 213, "end_line": 228, "label": "TriggerSearch handling" }
+      ]
+    },
+    {
+      "id": "worker", "type": "backend", "label": "Search worker", "sublabel": "30 ms debounce", "stage": 1, "row": 1, "tag": "latest wins",
+      "sources": [
+        { "path": "src/main.rs", "line": 20, "end_line": 20, "label": "SEARCH_DEBOUNCE" },
+        { "path": "src/main.rs", "line": 176, "end_line": 182, "label": "worker thread" },
+        { "path": "src/worker.rs", "line": 56, "end_line": 80, "label": "cancel stale ids" }
+      ]
+    },
+    {
+      "id": "walk", "type": "backend", "label": "Path match", "sublabel": "parallel walk", "stage": 2, "row": 0, "tag": ".gitignore aware",
+      "sources": [
+        { "path": "src/search.rs", "line": 231, "end_line": 237, "label": "WalkBuilder" },
+        { "path": "src/search.rs", "line": 257, "end_line": 264, "label": "path filters" }
+      ]
+    },
+    {
+      "id": "content", "type": "backend", "label": "Content scan", "sublabel": "line by line", "stage": 2, "row": 2, "tag": "text, 2 MiB max",
+      "sources": [
+        { "path": "src/search.rs", "line": 266, "end_line": 288, "label": "content branch" },
+        { "path": "src/search.rs", "line": 360, "end_line": 434, "label": "search_file_content()" }
+      ]
+    },
+    {
+      "id": "results", "type": "frontend", "label": "Result list", "sublabel": "sorted matches", "stage": 3, "row": 1, "tag": "2000 max",
+      "sources": [
+        { "path": "src/search.rs", "line": 15, "end_line": 16, "label": "result limits" },
+        { "path": "src/search.rs", "line": 320, "end_line": 343, "label": "sort results" },
+        { "path": "src/app.rs", "line": 119, "end_line": 141, "label": "apply_search_result()" }
+      ]
+    },
+    {
+      "id": "clipboard", "type": "external", "label": "Clipboard", "sublabel": "OSC 52 on /dev/tty", "stage": 4, "row": 0, "tag": "Enter",
+      "sources": [
+        { "path": "src/copy.rs", "line": 39, "end_line": 82, "label": "format and encode" },
+        { "path": "src/main.rs", "line": 293, "end_line": 304, "label": "Copy command" }
+      ]
+    },
+    {
+      "id": "preview", "type": "frontend", "label": "Preview pane", "sublabel": "syntect colors", "stage": 4, "row": 1, "tag": "centered line",
+      "sources": [
+        { "path": "src/preview.rs", "line": 104, "end_line": 117, "label": "get_or_load()" },
+        { "path": "src/ui.rs", "line": 516, "end_line": 530, "label": "render_preview()" }
+      ]
+    },
+    {
+      "id": "editor", "type": "external", "label": "Editor", "sublabel": "$VISUAL or $EDITOR", "stage": 4, "row": 2, "tag": "Ctrl-J",
+      "sources": [
+        { "path": "src/terminal.rs", "line": 137, "end_line": 141, "label": "resolve editor" },
+        { "path": "src/terminal.rs", "line": 382, "end_line": 392, "label": "run_editor()" }
+      ]
+    }
+  ],
+  "flows": [
+    { "id": "query", "from": "filters", "to": "worker", "label": "SearchQuery", "variant": "emphasis" },
+    { "id": "walk-root", "from": "worker", "to": "walk", "label": "run_search", "variant": "emphasis" },
+    { "id": "file-hits", "from": "walk", "to": "results", "label": "file paths" },
+    { "id": "candidates", "from": "walk", "to": "content", "label": "content filters" },
+    { "id": "line-hits", "from": "content", "to": "results", "label": "path:line hits", "variant": "emphasis" },
+    { "id": "copy", "from": "results", "to": "clipboard", "label": "copy payload", "variant": "emphasis" },
+    { "id": "show", "from": "results", "to": "preview", "label": "selected item" },
+    { "id": "open", "from": "results", "to": "editor", "label": "path + line" }
+  ]
+}
