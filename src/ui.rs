@@ -169,12 +169,7 @@ fn render_inputs(frame: &mut Frame, area: Rect, app: &App) -> Option<Position> {
             false,
         ));
         if inner.width > toggle_w {
-            let t_rect = Rect::new(
-                inner.x + inner.width - toggle_w,
-                inner.y + row,
-                toggle_w,
-                1,
-            );
+            let t_rect = Rect::new(inner.x + inner.width - toggle_w, inner.y + row, toggle_w, 1);
             frame.render_widget(
                 Paragraph::new(Span::styled(
                     toggle_label,
@@ -413,13 +408,11 @@ fn render_results(frame: &mut Frame, area: Rect, app: &App) {
         .map(|item| build_result_item(item, app.is_marked(item)))
         .collect();
 
-    let list = List::new(list_items)
-        .block(block)
-        .highlight_style(
-            Style::default()
-                .bg(Color::Rgb(38, 49, 68))
-                .add_modifier(Modifier::BOLD),
-        );
+    let list = List::new(list_items).block(block).highlight_style(
+        Style::default()
+            .bg(Color::Rgb(38, 49, 68))
+            .add_modifier(Modifier::BOLD),
+    );
 
     let mut state = ListState::default();
     state.select(Some(app.selected_idx.min(app.results.len() - 1)));
@@ -513,12 +506,7 @@ fn push_highlighted_spans(
     }
 }
 
-fn render_preview(
-    frame: &mut Frame,
-    area: Rect,
-    app: &mut App,
-    preview_cache: &mut PreviewCache,
-) {
+fn render_preview(frame: &mut Frame, area: Rect, app: &mut App, preview_cache: &mut PreviewCache) {
     let labels = app.labels();
     let selected = app
         .selected_item()
@@ -553,10 +541,7 @@ fn render_preview(
     let doc = preview_cache.get_or_load(&path, line);
     if let Some(status_msg) = doc.status.message(labels) {
         frame.render_widget(
-            Paragraph::new(Span::styled(
-                status_msg,
-                Style::default().fg(Color::Yellow),
-            )),
+            Paragraph::new(Span::styled(status_msg, Style::default().fg(Color::Yellow))),
             inner,
         );
         return;
@@ -633,10 +618,7 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
         Style::default().fg(Color::DarkGray),
     ));
 
-    frame.render_widget(
-        Paragraph::new(vec![Line::from(line1_spans), line2]),
-        area,
-    );
+    frame.render_widget(Paragraph::new(vec![Line::from(line1_spans), line2]), area);
 }
 
 fn render_help_overlay(frame: &mut Frame, area: Rect, app: &App) {
@@ -646,7 +628,11 @@ fn render_help_overlay(frame: &mut Frame, area: Rect, app: &App) {
     let labels = app.labels();
     let popup_w = area.width.saturating_sub(4).min(78).max(area.width.min(20));
     let desired_h = (labels.help_rows.len() as u16) + 4;
-    let popup_h = area.height.saturating_sub(2).min(desired_h).max(area.height.min(6));
+    let popup_h = area
+        .height
+        .saturating_sub(2)
+        .min(desired_h)
+        .max(area.height.min(6));
     let x = area.x + (area.width - popup_w) / 2;
     let y = area.y + (area.height - popup_h) / 2;
     let popup = Rect::new(x, y, popup_w, popup_h);

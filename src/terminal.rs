@@ -163,8 +163,8 @@ pub fn resolve_editor_command(
         .to_ascii_lowercase();
 
     match basename.as_str() {
-        "vi" | "vim" | "nvim" | "view" | "gvim" | "vim.basic" | "vim.tiny" | "nano"
-        | "emacs" | "emacsclient" | "joe" | "jed" | "kak" | "less" | "micro" => {
+        "vi" | "vim" | "nvim" | "view" | "gvim" | "vim.basic" | "vim.tiny" | "nano" | "emacs"
+        | "emacsclient" | "joe" | "jed" | "kak" | "less" | "micro" => {
             if let Some(line) = line {
                 args.push(OsString::from(format!("+{line}")));
             }
@@ -305,7 +305,10 @@ impl TerminalSession {
     pub fn redraw(&mut self) -> io::Result<()> {
         let area = self.terminal.size()?.into();
         self.terminal.backend_mut().begin()?;
-        let res = self.terminal.hide_cursor().and_then(|()| self.terminal.resize(area));
+        let res = self
+            .terminal
+            .hide_cursor()
+            .and_then(|()| self.terminal.resize(area));
         let finish_res = self.terminal.backend_mut().finish(res.is_ok());
         res.and(finish_res)
     }

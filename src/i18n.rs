@@ -147,12 +147,21 @@ const KO_LABELS: Labels = Labels {
         ("Tab / Shift-Tab", "입력칸과 검색 결과 간 포커스 이동"),
         ("↑ / ↓ / Ctrl-N / Ctrl-P", "어디서나 결과 항목 위아래 선택"),
         ("j / k / /", "결과 포커스일 때 이동 및 첫 입력칸 복귀"),
-        ("Space / Ctrl-T", "다중 선택 표시 토글 (Space는 결과 포커스)"),
+        (
+            "Space / Ctrl-T",
+            "다중 선택 표시 토글 (Space는 결과 포커스)",
+        ),
         ("PageUp / PageDown", "미리보기 위아래 스크롤"),
-        ("Enter", "내용 검색이면 파일:줄, 아니면 파일 경로를 클립보드에 복사"),
+        (
+            "Enter",
+            "내용 검색이면 파일:줄, 아니면 파일 경로를 클립보드에 복사",
+        ),
         ("Ctrl-F", "파일 경로만 클립보드에 복사"),
         ("Ctrl-D", "중복 제거된 부모 폴더 경로를 클립보드에 복사"),
-        ("Ctrl-J / e", "선택 항목을 $VISUAL/$EDITOR로 열기 (e는 결과 포커스)"),
+        (
+            "Ctrl-J / e",
+            "선택 항목을 $VISUAL/$EDITOR로 열기 (e는 결과 포커스)",
+        ),
         ("Ctrl-O", "제외 필터 · 폴더 · 옵션 서랍 펼치기/접기"),
         ("Ctrl-E", "리터럴(AND/OR) / 정규식 검색 전환"),
         ("Ctrl-R", "상대 경로 / 절대 경로 전환"),
@@ -219,14 +228,26 @@ const EN_LABELS: Labels = Labels {
     help_close_hint: "Press F1 or Esc to close · Ctrl-L to switch language",
     help_rows: &[
         ("Tab / Shift-Tab", "Cycle focus across inputs and results"),
-        ("↑ / ↓ / Ctrl-N / Ctrl-P", "Move selected result from any focus"),
-        ("j / k / /", "Move selection or jump to Path includes in results"),
-        ("Space / Ctrl-T", "Toggle multi-select mark (Space in results)"),
+        (
+            "↑ / ↓ / Ctrl-N / Ctrl-P",
+            "Move selected result from any focus",
+        ),
+        (
+            "j / k / /",
+            "Move selection or jump to Path includes in results",
+        ),
+        (
+            "Space / Ctrl-T",
+            "Toggle multi-select mark (Space in results)",
+        ),
         ("PageUp / PageDown", "Scroll preview pane"),
         ("Enter", "Copy path:line or path to clipboard via OSC 52"),
         ("Ctrl-F", "Copy file paths only to clipboard"),
         ("Ctrl-D", "Copy deduplicated parent folders to clipboard"),
-        ("Ctrl-J / e", "Open selected item in $VISUAL/$EDITOR (e in results)"),
+        (
+            "Ctrl-J / e",
+            "Open selected item in $VISUAL/$EDITOR (e in results)",
+        ),
         ("Ctrl-O", "Toggle excludes, folder, and options drawer"),
         ("Ctrl-E", "Toggle literal vs regex matching"),
         ("Ctrl-R", "Toggle relative vs absolute paths"),
@@ -254,10 +275,19 @@ mod tests {
 
     #[test]
     fn locale_detects_korean_precedence() {
-        assert_eq!(Locale::detect_from(Some("ko_KR.UTF-8"), None, Some("en_US.UTF-8")), Locale::Ko);
-        assert_eq!(Locale::detect_from(Some(""), Some("KO_KR"), Some("C")), Locale::Ko);
+        assert_eq!(
+            Locale::detect_from(Some("ko_KR.UTF-8"), None, Some("en_US.UTF-8")),
+            Locale::Ko
+        );
+        assert_eq!(
+            Locale::detect_from(Some(""), Some("KO_KR"), Some("C")),
+            Locale::Ko
+        );
         assert_eq!(Locale::detect_from(None, None, Some("ko")), Locale::Ko);
-        assert_eq!(Locale::detect_from(Some("C.UTF-8"), Some("ko_KR.UTF-8"), None), Locale::En);
+        assert_eq!(
+            Locale::detect_from(Some("C.UTF-8"), Some("ko_KR.UTF-8"), None),
+            Locale::En
+        );
         assert_eq!(Locale::detect_from(None, None, None), Locale::En);
     }
 

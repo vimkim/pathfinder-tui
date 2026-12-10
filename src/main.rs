@@ -206,107 +206,104 @@ fn run() -> io::Result<()> {
         terminal.draw(|frame| ui::render(frame, &mut app, &mut preview_cache))?;
 
         let wait = pending_search_at
-            .map(|d| d.saturating_duration_since(Instant::now()).min(POLL_INTERVAL))
+            .map(|d| {
+                d.saturating_duration_since(Instant::now())
+                    .min(POLL_INTERVAL)
+            })
             .unwrap_or(POLL_INTERVAL);
 
         if event::poll(wait)? {
             match event::read()? {
-                Event::Key(key) if key.kind != KeyEventKind::Release => {
-                    match app.handle_key(key) {
-                        Command::None => {}
-                        Command::TriggerSearch => {
-                            let is_toggle = key
-                                .modifiers
-                                .contains(crossterm::event::KeyModifiers::CONTROL);
-                            if is_toggle {
-                                pending_search_at = None;
-                                search_id += 1;
-                                app.searching = true;
-                                worker.submit(search_id, app.search_query());
-                            } else {
-                                pending_search_at = Some(Instant::now() + SEARCH_DEBOUNCE);
-                            }
+                Event::Key(key) if key.kind != KeyEventKind::Release => match app.handle_key(key) {
+                    Command::None => {}
+                    Command::TriggerSearch => {
+                        let is_toggle = key
+                            .modifiers
+                            .contains(crossterm::event::KeyModifiers::CONTROL);
+                        if is_toggle {
+                            pending_search_at = None;
+                            search_id += 1;
+                            app.searching = true;
+                            worker.submit(search_id, app.search_query());
+                        } else {
+                            pending_search_at = Some(Instant::now() + SEARCH_DEBOUNCE);
                         }
-                        Command::OpenYazi => match terminal.run_yazi_picker(&app.active_root) {
-                            Ok(Some(chosen)) => {
-                                app.set_root_dir(chosen);
-                                preview_cache.clear();
-                                pending_search_at = None;
-                                search_id += 1;
-                                app.searching = true;
-                                worker.submit(search_id, app.search_query());
-                            }
-                            Ok(None) => {}
-                            Err(err) => {
-                                let msg = if err.kind() == ErrorKind::NotFound {
-                                    app.labels().yazi_missing.to_owned()
-                                } else {
-                                    format!("{}: {err}", app.labels().yazi_failed)
-                                };
-                                app.set_notice(msg);
-                            }
-                        },
-                        Command::OpenEditor => {
-                            if let Some((path, line)) = app
-                                .selected_item()
-                                .map(|item| (item.path.clone(), item.line))
-                            {
-                                let cmd = resolve_editor_from_env(&path, line);
-                                match terminal.run_editor(&app.active_root, &cmd) {
-                                    Ok(status) => {
-                                        preview_cache.clear();
-                                        pending_search_at = None;
-                                        search_id += 1;
-                                        app.searching = true;
-                                        worker.submit(search_id, app.search_query());
-                                        if !status.success() {
-                                            let msg = format!(
-                                                "{} ({}): {status}",
-                                                app.labels().editor_failed,
-                                                cmd.program
-                                            );
-                                            app.set_notice(msg);
-                                        }
-                                    }
-                                    Err(err) => {
-                                        let msg = if err.kind() == ErrorKind::NotFound {
-                                            format!(
-                                                "{} ({})",
-                                                app.labels().editor_missing,
-                                                cmd.program
-                                            )
-                                        } else {
-                                            format!(
-                                                "{} ({}): {err}",
-                                                app.labels().editor_failed,
-                                                cmd.program
-                                            )
-                                        };
+                    }
+                    Command::OpenYazi => match terminal.run_yazi_picker(&app.active_root) {
+                        Ok(Some(chosen)) => {
+                            app.set_root_dir(chosen);
+                            preview_cache.clear();
+                            pending_search_at = None;
+                            search_id += 1;
+                            app.searching = true;
+                            worker.submit(search_id, app.search_query());
+                        }
+                        Ok(None) => {}
+                        Err(err) => {
+                            let msg = if err.kind() == ErrorKind::NotFound {
+                                app.labels().yazi_missing.to_owned()
+                            } else {
+                                format!("{}: {err}", app.labels().yazi_failed)
+                            };
+                            app.set_notice(msg);
+                        }
+                    },
+                    Command::OpenEditor => {
+                        if let Some((path, line)) = app
+                            .selected_item()
+                            .map(|item| (item.path.clone(), item.line))
+                        {
+                            let cmd = resolve_editor_from_env(&path, line);
+                            match terminal.run_editor(&app.active_root, &cmd) {
+                                Ok(status) => {
+                                    preview_cache.clear();
+                                    pending_search_at = None;
+                                    search_id += 1;
+                                    app.searching = true;
+                                    worker.submit(search_id, app.search_query());
+                                    if !status.success() {
+                                        let msg = format!(
+                                            "{} ({}): {status}",
+                                            app.labels().editor_failed,
+                                            cmd.program
+                                        );
                                         app.set_notice(msg);
                                     }
                                 }
-                            } else {
-                                let msg = app.labels().nothing_to_open.to_owned();
-                                app.set_notice(msg);
+                                Err(err) => {
+                                    let msg = if err.kind() == ErrorKind::NotFound {
+                                        format!("{} ({})", app.labels().editor_missing, cmd.program)
+                                    } else {
+                                        format!(
+                                            "{} ({}): {err}",
+                                            app.labels().editor_failed,
+                                            cmd.program
+                                        )
+                                    };
+                                    app.set_notice(msg);
+                                }
                             }
-                        }
-                        Command::Copy(kind) => {
-                            let payload = app.copy_payload(kind);
-                            if payload.is_empty() {
-                                let msg = app.labels().nothing_to_copy.to_owned();
-                                app.set_notice(msg);
-                            } else {
-                                terminal.write_osc52(&payload)?;
-                                let summary = copy::summarize_payload(&payload);
-                                app.set_copied_status(summary);
-                                last_copied = Some(payload);
-                            }
-                        }
-                        Command::Exit => {
-                            break;
+                        } else {
+                            let msg = app.labels().nothing_to_open.to_owned();
+                            app.set_notice(msg);
                         }
                     }
-                }
+                    Command::Copy(kind) => {
+                        let payload = app.copy_payload(kind);
+                        if payload.is_empty() {
+                            let msg = app.labels().nothing_to_copy.to_owned();
+                            app.set_notice(msg);
+                        } else {
+                            terminal.write_osc52(&payload)?;
+                            let summary = copy::summarize_payload(&payload);
+                            app.set_copied_status(summary);
+                            last_copied = Some(payload);
+                        }
+                    }
+                    Command::Exit => {
+                        break;
+                    }
+                },
                 Event::Resize(_, _) => {
                     terminal.redraw()?;
                 }

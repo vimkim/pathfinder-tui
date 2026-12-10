@@ -680,10 +680,16 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let mut app = App::new(dir.path().to_path_buf(), Locale::Ko, PathStyle::Relative);
 
-        assert_eq!(app.handle_key(key(KeyCode::F(1), KeyModifiers::NONE)), Command::None);
+        assert_eq!(
+            app.handle_key(key(KeyCode::F(1), KeyModifiers::NONE)),
+            Command::None
+        );
         assert!(app.help_open);
 
-        assert_eq!(app.handle_key(key(KeyCode::Char('a'), KeyModifiers::NONE)), Command::None);
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('a'), KeyModifiers::NONE)),
+            Command::None
+        );
         assert!(app.file_include.value().is_empty());
 
         assert_eq!(
@@ -693,7 +699,10 @@ mod tests {
         assert_eq!(app.locale, Locale::En);
         assert!(app.help_open);
 
-        assert_eq!(app.handle_key(key(KeyCode::Esc, KeyModifiers::NONE)), Command::None);
+        assert_eq!(
+            app.handle_key(key(KeyCode::Esc, KeyModifiers::NONE)),
+            Command::None
+        );
         assert!(!app.help_open);
 
         app.focus = Focus::Results;

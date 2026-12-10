@@ -263,29 +263,28 @@ pub fn run_search(query: &SearchQuery, cancel: &Cancellation) -> SearchResult {
                 return WalkState::Continue;
             }
 
-            let batch = if matchers.content_include.is_empty()
-                && matchers.content_exclude.is_empty()
-            {
-                vec![MatchItem {
-                    path: abs_path,
-                    spans: matchers.file_include.collect_spans(&rel_path),
-                    rel_path,
-                    line: None,
-                    line_text: None,
-                }]
-            } else {
-                match search_file_content(
-                    &abs_path,
-                    &rel_path,
-                    &matchers.file_include,
-                    &matchers.content_include,
-                    &matchers.content_exclude,
-                    &cancel,
-                ) {
-                    Some(items) => items,
-                    None => return WalkState::Continue,
-                }
-            };
+            let batch =
+                if matchers.content_include.is_empty() && matchers.content_exclude.is_empty() {
+                    vec![MatchItem {
+                        path: abs_path,
+                        spans: matchers.file_include.collect_spans(&rel_path),
+                        rel_path,
+                        line: None,
+                        line_text: None,
+                    }]
+                } else {
+                    match search_file_content(
+                        &abs_path,
+                        &rel_path,
+                        &matchers.file_include,
+                        &matchers.content_include,
+                        &matchers.content_exclude,
+                        &cancel,
+                    ) {
+                        Some(items) => items,
+                        None => return WalkState::Continue,
+                    }
+                };
 
             if batch.is_empty() {
                 return WalkState::Continue;
@@ -643,19 +642,34 @@ mod tests {
         write_fixture(dir.path(), "visible.txt", b"visible");
 
         let default_res = run_search(&base_query(dir.path()), &Cancellation::never());
-        let rels: Vec<_> = default_res.items.iter().map(|i| i.rel_path.as_str()).collect();
+        let rels: Vec<_> = default_res
+            .items
+            .iter()
+            .map(|i| i.rel_path.as_str())
+            .collect();
         assert_eq!(rels, vec!["visible.txt"]);
 
         let mut hidden_q = base_query(dir.path());
         hidden_q.show_hidden = true;
         let hidden_res = run_search(&hidden_q, &Cancellation::never());
-        let hidden_rels: Vec<_> = hidden_res.items.iter().map(|i| i.rel_path.as_str()).collect();
-        assert_eq!(hidden_rels, vec![".gitignore", ".hidden.txt", "visible.txt"]);
+        let hidden_rels: Vec<_> = hidden_res
+            .items
+            .iter()
+            .map(|i| i.rel_path.as_str())
+            .collect();
+        assert_eq!(
+            hidden_rels,
+            vec![".gitignore", ".hidden.txt", "visible.txt"]
+        );
 
         let mut ignored_q = base_query(dir.path());
         ignored_q.include_ignored = true;
         let ignored_res = run_search(&ignored_q, &Cancellation::never());
-        let ignored_rels: Vec<_> = ignored_res.items.iter().map(|i| i.rel_path.as_str()).collect();
+        let ignored_rels: Vec<_> = ignored_res
+            .items
+            .iter()
+            .map(|i| i.rel_path.as_str())
+            .collect();
         assert_eq!(ignored_rels, vec!["ignored.txt", "visible.txt"]);
     }
 
